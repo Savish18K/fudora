@@ -19,6 +19,9 @@ import {
 import type { MenuItem } from '../utils/deliveryLogic';
 import { FUDORA_VIDEO_URL } from '../data/vexmoData';
 
+// Real-time WebGL layer stack, loaded only when the "3D Layer Stack" mode is opened.
+const FoodLayerStack3D = React.lazy(() => import('./layerStack/FoodLayerStack3D'));
+
 interface ThreeDishTurntableProps {
   dish: MenuItem;
   isPopped: boolean;
@@ -116,20 +119,23 @@ export const ThreeDishTurntable: React.FC<ThreeDishTurntableProps> = ({
     }
   }, [spinSpeed, isPlaying, studioMode]);
 
-  // Track live 360° degree angle from video currentTime/duration or continuous orbit
+  // Track the live 360° angle straight from the video clock. The turntable clips rotate the
+  // dish exactly once per loop, so currentTime/duration IS the rotation angle.
+  // (In the 3D layer-stack mode the WebGL stack spins on its own clock and reports its angle.)
   useEffect(() => {
+    if (studioMode === '3d-layer-stack') return;
     let rafId = 0;
     const updateAngle = () => {
       const v = video360Ref.current;
       if (v && v.duration && !Number.isNaN(v.duration) && !isDragging) {
         const pct = (v.currentTime % v.duration) / v.duration;
-        setDegreeAngle(Math.round((pct * 360 + dragOffsetDeg + 360) % 360));
+        setDegreeAngle(Math.round(pct * 360) % 360);
       }
       rafId = requestAnimationFrame(updateAngle);
     };
     rafId = requestAnimationFrame(updateAngle);
     return () => cancelAnimationFrame(rafId);
-  }, [isDragging, dragOffsetDeg]);
+  }, [isDragging, studioMode]);
 
   // Interactive 360° drag-to-scrub & 3D perspective orbit
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -162,10 +168,13 @@ export const ThreeDishTurntable: React.FC<ThreeDishTurntableProps> = ({
 
   const handlePointerUp = () => {
     setIsDragging(false);
+    // the drag already scrubbed currentTime, which now carries the angle on its own
+    setDragOffsetDeg(0);
   };
 
   const handlePointerLeave = () => {
     setIsDragging(false);
+    setDragOffsetDeg(0);
     setTiltOffset({ x: 0, y: 0 });
   };
 
@@ -366,71 +375,31 @@ export const ThreeDishTurntable: React.FC<ThreeDishTurntableProps> = ({
             </div>
           </motion.div>
         ) : (
-          /* MODE 3: INTERACTIVE 360° 3D MULTI-TIERED LAYER STACK */
-          <motion.div
-            animate={{
-              rotateX: 24 + baseRotateX + tiltOffset.y,
-              rotateY: tiltOffset.x,
-              scale: baseScale,
-            }}
-            style={{ transformStyle: 'preserve-3d' }}
-            className="relative w-72 h-72 sm:w-80 sm:h-80 flex items-center justify-center"
-          >
-            {/* Rotating 360° Obsidian & Gold Turntable Platter Base */}
-            <div
-              style={{
-                transform: `translateZ(-35px) rotateZ(${degreeAngle}deg)`,
-              }}
-              className="absolute inset-2 rounded-full bg-gradient-to-b from-slate-800 to-slate-950 border-4 border-amber-500 shadow-[0_25px_60px_rgba(0,0,0,0.95)]"
-            />
-
-            {/* 3 Stacked 3D Volumetric Dish Tiers that Lift Apart with explodeAmount */}
-            {[0, 1, 2].map((tierIdx) => {
-              const zLift = tierIdx * (18 + explodeAmount * 42);
-              const scaleTier = 1 - tierIdx * 0.12;
-              return (
-                <div
-                  key={tierIdx}
-                  style={{
-                    transform: `translateZ(${Math.round(zLift)}px) scale(${scaleTier}) rotateZ(${
-                      degreeAngle * (tierIdx % 2 === 0 ? 1 : -0.5)
-                    }deg)`,
-                    boxShadow:
-                      '0 5px 0 #d97706, 0 10px 0 #78350f, 0 22px 40px rgba(0,0,0,0.9)',
-                  }}
-                  className="absolute inset-8 rounded-full overflow-hidden border-2 border-amber-400 bg-slate-900 transition-transform duration-150"
-                >
-                  <img
-                    src={dish.thumbnailUrl}
-                    alt={`${dish.name} 3D Tier ${tierIdx + 1}`}
-                    referrerPolicy="no-referrer"
-                    className="w-full h-full object-cover object-center"
-                  />
+          /* MODE 3: REAL 3D LAYER STACK — the dish rebuilt from its actual ingredients in
+             assembly order (bun, sauce, lettuce, patty, cheese, ...), live in WebGL */
+          <div className="relative w-full">
+            <React.Suspense
+              fallback={
+                <div className="h-[400px] sm:h-[440px] flex items-center justify-center text-[11px] font-mono text-amber-300/80">
+                  Building 3D layers…
                 </div>
-              );
-            })}
-
-            {/* Rising Steam on Hot Dishes */}
-            {isHotDish && (
-              <div
-                style={{ transform: 'translateZ(120px)' }}
-                className="absolute -top-6 inset-x-0 flex justify-center gap-6 pointer-events-none"
-              >
-                {[0, 1, 2].map((i) => (
-                  <motion.div
-                    key={i}
-                    animate={{ y: [-4, -28], opacity: [0, 0.65, 0], scale: [0.8, 1.3] }}
-                    transition={{ duration: 2 + i * 0.3, repeat: Infinity }}
-                    className="w-6 h-12 rounded-full bg-gradient-to-t from-white/10 via-white/40 to-transparent blur-sm"
-                  />
-                ))}
-              </div>
-            )}
-          </motion.div>
+              }
+            >
+              <FoodLayerStack3D
+                dish={dish}
+                explode={explodeAmount}
+                spinSpeed={isPlaying ? spinSpeed : 0}
+                dragAngle={isDragging ? degreeAngle : null}
+                onAngle={setDegreeAngle}
+                preset={activePreset}
+                tilt={tiltOffset}
+              />
+            </React.Suspense>
+          </div>
         )}
 
         {/* Picture-in-Picture (PiP) Companion 3D Video Window (Bottom-Right) */}
-        {showPip && (
+        {showPip && studioMode !== '3d-layer-stack' && (
           <div className="hidden sm:block absolute bottom-16 right-4 z-30 w-48 rounded-xl overflow-hidden border-2 border-amber-500/60 bg-slate-950 shadow-[0_16px_38px_rgba(0,0,0,0.95)]">
             <div className="relative aspect-[16/9] w-full bg-black">
               <video

@@ -149,5 +149,26 @@ Google sign-in uses the Firebase project defined in `firebase-applet-config.json
 │   ├── middleware/        # Authentication for protected API routes
 │   └── db/                # PostgreSQL schema, Drizzle client and queries
 ├── public/assets/         # Dish images and preview videos
-└── scripts/               # Scripts used to generate the dish preview videos
+└── scripts/popup3d/       # Dish video pipeline (3D pop-up clips, 360° turntable clips and the reel)
 ```
+
+---
+
+## Regenerating the Dish Videos
+
+The dish videos are real 3D renders. Each dish photo is cut out and turned into a depth-relief mesh; the pop-up clips in `public/assets/videos/` (and the reel in `public/assets/aistudio/`) show it standing up out of a slate menu book, while the 360° clips in `public/assets/videos/360/` show it revolving exactly once on a studio turntable, so the app can scrub the video as a rotation angle. The pipeline has its own dependencies, so the app install stays small.
+
+```bash
+cd scripts/popup3d
+npm install
+npm run render                              # every pop-up + 360° clip + the reel
+node render.mjs --only wagyu_burger         # selected dishes only
+node render.mjs --turntable-only            # just the 360° turntable clips
+node render.mjs --only wagyu_burger --preview 0,45,90   # PNG stills instead of video
+```
+
+Rendering needs Google Chrome, Chromium or Edge (set `CHROME_PATH` if it is not auto-detected). Page text and prices are read from `src/data/vexmoData.ts`, so the videos always match the menu. A full render takes roughly half an hour on a laptop GPU. While it runs, the script asks the operating system not to idle-sleep, because a machine that sleeps mid-render loses its GPU context; pass `--allow-sleep` to turn that off. If the browser dies anyway, the affected clip is retried automatically and no half-written video is left behind.
+
+After adding or replacing a photo in `public/assets/dishes/`, run `npm run cutouts` first. It writes the matte and depth map for each photo into `scripts/popup3d/cutouts/` (two ONNX models, about 320 MB, are downloaded once; matting takes a few minutes per photo on a laptop CPU). Use `--sheet out.png` to review the cut-outs.
+
+The reel holds one 2.5 second page-turn segment per dish video, in menu order; `render.mjs` prints the segment start times. If the order changes, update `videoTimestampSec` / `videoEndSec` in `src/data/vexmoData.ts` to match.

@@ -41,15 +41,36 @@ export const PopUp3DCardStage: React.FC<PopUp3DCardStageProps> = ({
 }) => {
   const [tilt, setTilt] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const [imgError, setImgError] = useState<boolean>(false);
+  const [inView, setInView] = useState<boolean>(false);
+  const stageRef = useRef<HTMLDivElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
+
+  // The HD 3D pop-up clips are only mounted while their stage is on screen: a grid of 30 cards
+  // then fetches and decodes just the handful that are visible, and each clip restarts (book
+  // opens, dish pops up) as its card scrolls into view.
+  useEffect(() => {
+    const el = stageRef.current;
+    if (!el) return;
+    if (typeof IntersectionObserver === 'undefined') {
+      setInView(true);
+      return;
+    }
+    const observer = new IntersectionObserver(([entry]) => setInView(entry.isIntersecting), {
+      rootMargin: '160px 0px',
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  const playVideo = showVideo && inView;
 
   useEffect(() => {
     setImgError(false);
-    if (videoRef.current && showVideo) {
+    if (videoRef.current && playVideo) {
       videoRef.current.currentTime = 0;
       videoRef.current.play().catch(() => {});
     }
-  }, [dish.id, showVideo]);
+  }, [dish.id, playVideo]);
 
   const handlePointerMove = (e: React.MouseEvent<HTMLDivElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();
@@ -71,6 +92,7 @@ export const PopUp3DCardStage: React.FC<PopUp3DCardStageProps> = ({
 
   return (
     <div
+      ref={stageRef}
       onMouseMove={handlePointerMove}
       onMouseLeave={handlePointerLeave}
       onClick={() => onClickStage?.(dish)}
@@ -218,7 +240,7 @@ export const PopUp3DCardStage: React.FC<PopUp3DCardStageProps> = ({
               }}
               className="relative w-full h-full rounded-2xl overflow-hidden border-2 border-amber-400 bg-slate-950 transition-shadow duration-300"
             >
-              {showVideo ? (
+              {playVideo ? (
                 <video
                   ref={videoRef}
                   key={dish.videoUrl || FUDORA_VIDEO_URL}
@@ -466,7 +488,7 @@ export const PopUpSlateMenuBook: React.FC<PopUpSlateMenuBookProps> = ({
                   loop
                   muted
                   playsInline
-                  className="w-full h-[122%] -mt-[9%] object-cover object-center"
+                  className="w-full h-full object-cover object-center"
                 />
               </div>
             </motion.div>
