@@ -1,0 +1,20 @@
+{
+  "name": "fudora-popup3d-videos",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Offline pipeline that renders the FUDORA 3D pop-up menu book videos (Three.js scene captured from headless Chrome).",
+  "type": "module",
+  "scripts": {
+    "cutouts": "node prepare-cutouts.mjs",
+    "render": "node render.mjs",
+    "build": "node prepare-cutouts.mjs && node render.mjs"
+  },
+  "dependencies": {
+    "@huggingface/transformers": "^4.3.2",
+    "ffmpeg-static": "^5.2.0",
+    "puppeteer-core": "^25.19.0",
+    "sharp": "^0.35.5",
+    "three": "^0.187.0",
+    "tsx": "^4.21.0"
+  }
+}
