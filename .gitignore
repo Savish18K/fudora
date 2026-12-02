@@ -9,3 +9,7 @@ coverage/
 .gmp_cache/
 .aistudio/
 3d_stage_*.png
+# 3D pop-up video pipeline (scripts/popup3d): model cache and preview stills
+scripts/popup3d/.cache/
+scripts/popup3d/preview/
+*.rendering.mp4
